@@ -1,0 +1,672 @@
+<div align="center">
+
+# poolguyswag
+
+**You already paid for Claude Max, Codex Plus, and expiring API credits.
+poolguyswag (`pgs`) watches every live window and routes each task before you
+hit a wall—or waste $100.**
+
+A local compute scheduler for AI coding subscriptions, CLI harnesses and
+expiring API credit pools.
+
+![Node.js >= 20](https://img.shields.io/badge/Node.js-%3E%3D_20-339933)
+![Zero Dependencies](https://img.shields.io/badge/Zero-Dependencies-2ea44f)
+[![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
+[![ACP Quota Draft](https://img.shields.io/badge/ACP-Quota_Draft-8A2BE2)](https://agentclientprotocol.com/rfds/quotas-and-limits)
+
+[Demo](#5-second-demo) ·
+[Why](#why-poolguyswag) ·
+[Providers](#provider-support-matrix) ·
+[Routing](#routing-rules) ·
+[Commands](#commands) ·
+[Configuration](#configuration) ·
+[ACP](#acp-compatibility) ·
+[Privacy](#privacy--security)
+
+</div>
+
+---
+
+## 5-second demo
+
+From a checkout, with nothing to install (there are no dependencies):
+
+```sh
+node bin/poolguyswag.mjs budget --demo --no-color
+```
+
+```text
+poolguyswag · 7 pools · checked 06:49 · demo data
+
+POOL                 METER   USED           LEFT       RESETS/EXPIRES  STATUS
+Claude Max plan      5h      ██████░░  74%  26%        in 1h 12m       TIGHT
+                     7d      ███░░░░░  41%  59%        in 3d 6h
+Opus weekly          7d      ██████░░  80%  20%        in 3d 6h        WARM
+Codex Plus           5h      █░░░░░░░  12%  88%        in 3h 40m       CALM
+                     7d      ██░░░░░░  20%  80%        in 5d 2h
+Codex credits        credits —              120        —               CALM
+Codex reset credits  resets  —              1          expires in 13d  EXPIRING
+DeepSeek             balance —              CN¥150.00  —               CALM
+Claude API credits   balance ██░░░░░░  20%  $80.00     expires in 13d  EXPIRING
+
+Burn first: Claude API credits — $80.00 left, expires in 13d
+```
+
+`--demo` uses built-in sample data with generic round numbers: it probes
+nothing and runs nothing. Countdowns are relative to the moment you run it.
+
+Status badges: `CALM`, `WARM` (>= 50% used), `TIGHT` (>= 85%, or a window of
+5 hours or less at >= 70%), `EXHAUSTED`, `EXPIRING` (a balance that expires
+within 14 days), `UNKNOWN` (no data). A value the provider did not report is
+shown as `—`, never as 0.
+
+> **Install note.** v0.1 runs from a checkout and is not on the npm registry
+> yet. `npm link` in the checkout puts `poolguyswag` and its short alias `pgs`
+> on your `PATH`; the examples below use `pgs`, and `node bin/poolguyswag.mjs`
+> always works in its place. Once the package is published, the one-liner
+> becomes `npx poolguyswag budget --demo`.
+
+## Why poolguyswag
+
+Most people who code with agents now pay for several pools of compute at once:
+a Claude plan, a Codex plan, a pay-as-you-go balance, a grant of API credits
+with an end date. Three things go wrong:
+
+- **Every platform has its own meter.** Each 5-hour and weekly window, each
+  balance, is checked separately, in a different place and a different format.
+- **Expiring API credits quietly lapse.** Credits with a hard end date are easy
+  to forget until they are gone.
+- **A close limit means a weaker model.** When a window is nearly full, the
+  usual move is to drop to a smaller model, and the quality of the work drops
+  with it.
+
+poolguyswag puts every pool in one table and tells you where the next task
+should run, and why:
+
+- **Zero-token live probes.** Usage is read through a local slash command, a
+  local JSON-RPC call and one balance request. None of them is a model call.
+- **Expiring credits first.** Credits with a hard expiry and a usable balance
+  are spent before pools that renew.
+- **Switch pool, not model.** When quota is tight the task moves to another
+  pool, or waits. A weaker model is never suggested.
+- **ACP "Quotas and Limits" snapshot.** `budget --acp` prints the snapshot
+  shape of the Agent Client Protocol Draft (the data behind `quota/status`).
+  To our knowledge this is among the first open-source implementations of that
+  shape. v0.1 only prints it: it is not an ACP agent server.
+
+What v0.1 covers, precisely: built-in live probes for three providers, plus
+any other subscription, CLI or credit pool that you declare by hand in a config
+file. Native probes for more providers are on the [roadmap](ROADMAP.md).
+
+### How it works
+
+```mermaid
+flowchart LR
+  subgraph S1["Probes & Config"]
+    A1["claude -p /usage"]
+    A2["codex app-server<br/>account/rateLimits/read"]
+    A3["DeepSeek balance API"]
+    A4["poolguyswag.config.json<br/>manual pools"]
+  end
+  subgraph S2["Normalized Pools + ACP Snapshot"]
+    N["Normalized pools<br/>meters, expiry, status badge"]
+    Q["budget --acp<br/>ACP snapshot shape"]
+  end
+  subgraph S3["Rule Engine"]
+    R["Routing rules 1 to 7"]
+  end
+  subgraph S4["Plan / Safe Exec"]
+    P["plan<br/>decision, reasons, fallbacks"]
+    E["exec<br/>dry run unless --yes"]
+  end
+  A1 --> N
+  A2 --> N
+  A3 --> N
+  A4 --> N
+  N --> Q
+  N --> R
+  R --> P
+  R --> E
+```
+
+Probes run in parallel, each under a timeout (15 s by default). A probe that
+fails shows up as `UNKNOWN` with a short reason; it never breaks the others.
+
+## Provider Support Matrix
+
+**Built-in live probes (v0.1).** Zero model tokens, read-only.
+
+| Provider | Harness | What is read | How it is read |
+| --- | --- | --- | --- |
+| Anthropic | Claude Code CLI | Plan 5-hour and weekly windows, plus one pool per model with its own weekly cap | `claude -p "/usage" --output-format json --no-session-persistence`, a local slash command. Its prose (for example "Current session: 5% used · resets 3pm") is parsed. |
+| OpenAI | Codex CLI | Primary and secondary windows, the credit balance, emergency reset credits | `codex app-server` over stdio JSON-RPC: `initialize`, then one `account/rateLimits/read`. No other method is ever sent, so a reset credit cannot be redeemed. |
+| DeepSeek | DeepSeek Harness (dsh) | Account balance, per currency | One `GET https://api.deepseek.com/user/balance` with `DEEPSEEK_API_KEY`. Without the key the pool is "not configured" and no request is made. |
+
+- A CLI that is not on your `PATH` is shown as "not installed" and skipped.
+- The `/usage` text is not a stable format. If it changes, the probe reports
+  "unrecognized /usage output" instead of guessing.
+- The DeepSeek balance comes from the balance API, not from `dsh`: poolguyswag
+  v0.1 does not start or detect DeepSeek Harness. The shipped `deepseek`
+  command template is an `aider` example; set `commands.deepseek` to your own
+  `dsh` (or other DeepSeek-capable) command.
+
+**Configurable today (manual pools).** Declared in `poolguyswag.config.json`
+with a balance, an expiry and a command template. These are the values you
+type in: nothing is probed live and nothing is estimated, so they are only as
+fresh as your last edit.
+
+| Pool | How to declare it |
+| --- | --- |
+| Anthropic API credits | `provider: "claude"`, `kind: "credits"`; runs `commands["claude-api"]` |
+| OpenAI API credits | `provider: "codex"`, `kind: "credits"`; runs `commands.codex` unless the pool has its own `command` |
+| xAI (Grok) | `provider: "manual"` with your own `command` |
+| Google (Gemini CLI) | `provider: "manual"` with your own `command` |
+| Meta (Muse) | `provider: "manual"` with your own `command` |
+| Any other local CLI or API credit pool | `provider: "manual"` with your own `command` |
+
+**Roadmap: native live probes.** xAI / Grok, Google Gemini CLI, Meta Muse, and
+more ACP-compatible harnesses. Not implemented yet; see [ROADMAP.md](ROADMAP.md).
+
+## Routing Rules
+
+Applied in order; every decision lists its reasons with the live numbers.
+
+1. **An explicit `--pool <id>` wins**, even when tight; you get warnings, not a
+   refusal. (An unknown id is an error.)
+2. **Unusable pools are skipped**: cannot run the task type, not installed,
+   exhausted, or a credit balance below `minCreditBalance`. Pools whose quota
+   is unknown go last, with a warning.
+3. **Reserve pools are never chosen** (emergency reset credits) unless you pass
+   `--allow-reserve` or set `allowReserve`. poolguyswag never redeems one.
+4. **Heavy tasks avoid hot short windows.** A task is heavy when it is
+   `complex` or of type `bulk`. A pool whose 5-hour window is at or above 70%
+   used is blocked for heavy tasks; normal tasks may use it until 100%.
+5. **Expiring first.** Credits with a hard expiry and a usable balance go
+   before pools that renew; the soonest expiry first.
+6. **Then the route** for the task type; ties go to the pool with lower usage.
+7. **Change the pool, never the model.** When quota is tight the task moves to
+   another pool, or waits. A weaker model is never suggested.
+
+Default routes (`@expiring` = every eligible pool with a hard expiry):
+
+| Task type | Preference order |
+| --- | --- |
+| `code`, `research` | `@expiring`, `claude-plan`, `codex`, `deepseek` |
+| `review` | `@expiring`, `codex`, `claude-plan`, `deepseek` |
+| `bulk` | `deepseek`, `@expiring`, `codex`, `claude-plan` |
+| `image` | `codex` only |
+
+## Commands
+
+`pgs` is the short alias of `poolguyswag`. Common options: `--demo`,
+`--config <path>`, `--no-color` (also `NO_COLOR`, or when not a terminal),
+`-h, --help`, `-V, --version`. `pgs help <command>` shows one command's help.
+Exit codes: 0 ok, 1 error, 2 usage error, 3 no eligible pool (`plan`, `exec`).
+
+### budget
+
+```sh
+pgs budget                  # every pool: used, left, resets or expires
+pgs budget --json           # normalized pools with their status badge
+pgs budget --acp            # ACP "Quotas and Limits" snapshot (Draft, unstable)
+pgs budget --acp --jsonrpc  # the same, wrapped as a quota/status_update notification
+```
+
+### plan
+
+Picks the pool for a task and explains why. Nothing is executed.
+
+```sh
+node bin/poolguyswag.mjs plan "refactor the auth module and add tests" --type code --complexity complex --demo --no-color
+```
+
+<details>
+<summary>Output of the command above (demo data)</summary>
+
+```text
+poolguyswag plan · code · complex (heavy) · demo data
+
+Task  refactor the auth module and add tests
+Use   Claude API credits (claude-api) · EXPIRING
+Run   claude -p 'refactor the auth module and add tests'
+
+Why
+  • expiring first: Claude API credits has $80.00 left and expires in 13d (hard
+    expiry, no rollover) — spend it before pools that renew
+  • pool switched, model kept: Claude Max plan has no room for this task, so it
+    runs on another pool — never on a weaker model
+
+Fallbacks, in order
+  1. Codex Plus (codex) · CALM: next on the code route — 5h window 12% used,
+     resets in 3h40m · 7d window 20% used, resets in 5d2h
+  2. DeepSeek (deepseek) · CALM: next on the code route — CN¥150.00 left
+  3. Codex credits (codex-credits) · CALM: not on the code route, but can run
+     code tasks — 120 credits left
+
+Skipped
+  - Claude Max plan (claude-plan): blocked: 5h window 74% used (>=70%) — heavy
+    task moved (resets in 1h12m)
+  - Opus weekly (claude-opus-weekly): informational only — not a routing target
+  - Codex reset credits (codex-reset-credits): reserve (emergency reset credits)
+    — never used unless --allow-reserve
+```
+
+</details>
+
+Options: `--type code|review|research|bulk|image` (default `code`),
+`--complexity complex|normal` (default `normal`), `--pool <id>`,
+`--allow-reserve`, `--json`. Exit code 3 means no pool has room; the output
+then says how long to wait.
+
+### exec
+
+Plans, then runs the chosen command. It is a dry run unless you pass `--yes`.
+
+```sh
+pgs exec "refactor the auth module and add tests" --complexity complex        # dry run
+pgs exec "refactor the auth module and add tests" --complexity complex --yes  # really run
+```
+
+Without `--yes` (or with `-n, --dry-run`) it prints the decision and the exact
+command, then stops. With `-y, --yes` it spawns the command directly (no shell;
+the task is one argument) and exits with the command's exit code. For the
+Claude subscription pool it removes `ANTHROPIC_API_KEY` from the child's
+environment, because with that key set `claude` bills the API instead of your
+plan. With `--demo`, `--yes` is ignored and nothing runs.
+
+```sh
+node bin/poolguyswag.mjs exec "refactor the auth module and add tests" --type code --complexity complex --demo --no-color
+```
+
+<details>
+<summary>Output of the command above (demo data, dry run)</summary>
+
+```text
+poolguyswag plan · code · complex (heavy) · demo data
+
+Task  refactor the auth module and add tests
+Use   Claude API credits (claude-api) · EXPIRING
+Run   claude -p 'refactor the auth module and add tests'
+
+Why
+  • expiring first: Claude API credits has $80.00 left and expires in 13d (hard
+    expiry, no rollover) — spend it before pools that renew
+  • pool switched, model kept: Claude Max plan has no room for this task, so it
+    runs on another pool — never on a weaker model
+
+Fallbacks, in order
+  1. Codex Plus (codex) · CALM: next on the code route — 5h window 12% used,
+     resets in 3h40m · 7d window 20% used, resets in 5d2h
+  2. DeepSeek (deepseek) · CALM: next on the code route — CN¥150.00 left
+  3. Codex credits (codex-credits) · CALM: not on the code route, but can run
+     code tasks — 120 credits left
+
+Skipped
+  - Claude Max plan (claude-plan): blocked: 5h window 74% used (>=70%) — heavy
+    task moved (resets in 1h12m)
+  - Opus weekly (claude-opus-weekly): informational only — not a routing target
+  - Codex reset credits (codex-reset-credits): reserve (emergency reset credits)
+    — never used unless --allow-reserve
+
+warning: --yes would refuse to run — ANTHROPIC_API_KEY is not set, so claude would bill your subscription instead of Claude API credits — export the key, or choose another pool with --pool
+dry run: nothing executed (pass --yes to run)
+```
+
+</details>
+
+The last line depends on your environment. The sample above was produced with
+`ANTHROPIC_API_KEY` unset (`env -u ANTHROPIC_API_KEY` in front of the command), so
+it warns that `--yes` would refuse to run on the API credit pool. With the key
+set, that line is instead
+`note: ANTHROPIC_API_KEY from your environment bills this run to Claude API credits`.
+
+### skill
+
+```sh
+pgs skill --print              # show the SKILL.md
+pgs skill --install claude     # ~/.claude/skills/poolguyswag/SKILL.md
+pgs skill --install codex      # ~/.codex/skills/poolguyswag/SKILL.md
+```
+
+The skill tells an agent to run `npx poolguyswag plan "<task>" … --json` before
+heavy work, to switch pool rather than model, and never to touch reserve
+credits. That command needs `poolguyswag` installed where the agent's `npx`
+can find it. An existing, different file is not overwritten without `--force`;
+`--dest <dir>` picks another directory.
+
+## Configuration
+
+Looked up in this order: `--config <path>`, `./poolguyswag.config.json`,
+`$XDG_CONFIG_HOME/poolguyswag/config.json`, `~/.config/poolguyswag/config.json`,
+built-in defaults. Your file is deep-merged over the defaults and validated;
+mistakes are reported as `<path>: <reason>`. With `--demo`, config files are
+ignored unless `--config` is given.
+
+<details>
+<summary>Example <code>poolguyswag.config.json</code></summary>
+
+```json
+{
+  "thresholds": { "warm": 50, "tight": 85, "shortWindowBlockHeavy": 70, "expiringWithinDays": 14, "minCreditBalance": 2 },
+  "probes": { "claude": true, "codex": true, "deepseek": true },
+  "probeTimeoutMs": 15000,
+  "allowReserve": false,
+  "pools": [
+    {
+      "id": "claude-api",
+      "label": "Claude API credits",
+      "provider": "claude",
+      "kind": "credits",
+      "balance": 80,
+      "granted": 100,
+      "unit": "USD",
+      "expiresAt": "2027-01-31T00:00:00Z",
+      "note": "Monthly API credits, no rollover"
+    },
+    {
+      "id": "grok-credits",
+      "label": "xAI (Grok) credits",
+      "provider": "manual",
+      "kind": "credits",
+      "balance": 25,
+      "unit": "USD",
+      "expiresAt": "2027-01-31T00:00:00Z",
+      "command": "your-grok-cli {task}"
+    }
+  ],
+  "routes": { "review": ["@expiring", "codex", "claude-plan", "deepseek"] },
+  "commands": {
+    "claude-plan": "claude -p {task}",
+    "claude-api": "claude -p {task}",
+    "codex": "codex exec {task}",
+    "deepseek": "aider --model deepseek --message {task}"
+  }
+}
+```
+
+</details>
+
+`your-grok-cli` is a placeholder: use the command of the CLI you actually have.
+
+- `pools[]`: `id` is required, must be unique and cannot reuse a built-in id
+  (`claude-plan`, `codex`, `codex-credits`, `codex-reset-credits`, `deepseek`).
+  `label`, `provider` (`claude`, `codex`, `deepseek`, `manual`), `kind`
+  (`credits`, `payg`, `subscription`, `reserve`), `balance`, `granted`, `unit`
+  (ISO 4217 code or a lowercase unit), `expiresAt`, `canRun`, `command`, `note`
+  and `url` are optional. A percentage is computed only when you give both
+  `balance` and `granted`.
+- A pool with `expiresAt` is part of `@expiring`. A pool that is not named on a
+  route is still considered, after the pools that are.
+- `commands`: `{task}` must be its own word; it is replaced by the task as a
+  single argument. Credentials are read from the environment, never from the
+  command line. The `deepseek` template is an example: use the CLI you have.
+
+## ACP Compatibility
+
+`pgs budget --acp` prints the snapshot shape of the Agent Client Protocol RFD
+[Quotas and Limits](https://agentclientprotocol.com/rfds/quotas-and-limits):
+`{ "pools": [QuotaPool…], "_meta": … }`.
+
+Be aware of what this is and is not:
+
+- The RFD is a **Draft and unstable**. Field names may change; this output will
+  follow.
+- poolguyswag is **not an ACP agent** server. v0.1 prints JSON; it does not
+  answer `quota/status` over stdio (see the [roadmap](ROADMAP.md)).
+  `--acp --jsonrpc` only wraps the snapshot as a `quota/status_update`
+  notification.
+- ACP has no field for expiry or reserves, so those, and the badge, live only
+  in `_meta.poolguyswag`. A snapshot has no timestamp, so that is in `_meta`
+  too. Unknown values are omitted, never sent as 0.
+
+<details>
+<summary>Full output of <code>node bin/poolguyswag.mjs budget --acp --demo</code></summary>
+
+```json
+{
+  "pools": [
+    {
+      "poolId": "claude-plan",
+      "label": "Claude Max plan",
+      "url": "https://claude.ai/settings/usage",
+      "state": "available",
+      "meters": [
+        {
+          "meterId": "five_hour",
+          "label": "5-hour limit",
+          "usedPercent": 74,
+          "window": "PT5H",
+          "resetsAt": "2026-12-13T13:01:37.690Z",
+          "status": "ok"
+        },
+        {
+          "meterId": "seven_day",
+          "label": "Weekly limit",
+          "usedPercent": 41,
+          "window": "P7D",
+          "resetsAt": "2026-12-16T17:49:37.690Z",
+          "status": "ok"
+        }
+      ],
+      "_meta": {
+        "poolguyswag": {
+          "badge": "TIGHT",
+          "provider": "claude",
+          "kind": "subscription",
+          "source": "demo",
+          "checkedAt": "2026-12-13T11:49:07.690Z"
+        }
+      }
+    },
+    {
+      "poolId": "claude-opus-weekly",
+      "label": "Opus weekly",
+      "url": "https://claude.ai/settings/usage",
+      "state": "available",
+      "meters": [
+        {
+          "meterId": "seven_day",
+          "label": "Weekly limit",
+          "usedPercent": 80,
+          "window": "P7D",
+          "resetsAt": "2026-12-16T17:49:37.690Z",
+          "status": "ok"
+        }
+      ],
+      "_meta": {
+        "poolguyswag": {
+          "badge": "WARM",
+          "provider": "claude",
+          "kind": "subscription",
+          "source": "demo",
+          "checkedAt": "2026-12-13T11:49:07.690Z"
+        }
+      }
+    },
+    {
+      "poolId": "codex",
+      "label": "Codex Plus",
+      "url": "https://chatgpt.com/settings/usage",
+      "state": "available",
+      "meters": [
+        {
+          "meterId": "primary",
+          "label": "5-hour limit",
+          "usedPercent": 12,
+          "window": "PT5H",
+          "resetsAt": "2026-12-13T15:29:37.000Z",
+          "status": "ok"
+        },
+        {
+          "meterId": "secondary",
+          "label": "Weekly limit",
+          "usedPercent": 20,
+          "window": "P7D",
+          "resetsAt": "2026-12-18T13:49:37.000Z",
+          "status": "ok"
+        }
+      ],
+      "_meta": {
+        "poolguyswag": {
+          "badge": "CALM",
+          "provider": "codex",
+          "kind": "subscription",
+          "source": "demo",
+          "checkedAt": "2026-12-13T11:49:07.690Z"
+        }
+      }
+    },
+    {
+      "poolId": "codex-credits",
+      "label": "Codex credits",
+      "url": "https://chatgpt.com/settings/usage",
+      "state": "available",
+      "meters": [
+        {
+          "meterId": "balance",
+          "label": "Balance",
+          "remaining": 120,
+          "unit": "credits",
+          "status": "ok"
+        }
+      ],
+      "_meta": {
+        "poolguyswag": {
+          "badge": "CALM",
+          "provider": "codex",
+          "kind": "credits",
+          "source": "demo",
+          "checkedAt": "2026-12-13T11:49:07.690Z"
+        }
+      }
+    },
+    {
+      "poolId": "codex-reset-credits",
+      "label": "Codex reset credits",
+      "description": "Rate limit reset",
+      "url": "https://chatgpt.com/settings/usage",
+      "state": "available",
+      "meters": [
+        {
+          "meterId": "balance",
+          "label": "Resets available",
+          "remaining": 1,
+          "unit": "resets",
+          "status": "ok"
+        }
+      ],
+      "_meta": {
+        "poolguyswag": {
+          "badge": "EXPIRING",
+          "provider": "codex",
+          "kind": "reserve",
+          "source": "demo",
+          "checkedAt": "2026-12-13T11:49:07.690Z",
+          "expiresAt": "2026-12-26T11:49:37.000Z",
+          "reserve": true
+        }
+      }
+    },
+    {
+      "poolId": "deepseek",
+      "label": "DeepSeek",
+      "url": "https://platform.deepseek.com/usage",
+      "state": "available",
+      "meters": [
+        {
+          "meterId": "balance",
+          "label": "Balance",
+          "remaining": 150,
+          "unit": "CNY",
+          "status": "ok"
+        }
+      ],
+      "_meta": {
+        "poolguyswag": {
+          "badge": "CALM",
+          "provider": "deepseek",
+          "kind": "payg",
+          "source": "demo",
+          "checkedAt": "2026-12-13T11:49:07.690Z"
+        }
+      }
+    },
+    {
+      "poolId": "claude-api",
+      "label": "Claude API credits",
+      "description": "Monthly API credits, no rollover",
+      "state": "available",
+      "meters": [
+        {
+          "meterId": "balance",
+          "label": "Balance",
+          "usedPercent": 20,
+          "limit": 100,
+          "remaining": 80,
+          "unit": "USD",
+          "status": "ok"
+        }
+      ],
+      "_meta": {
+        "poolguyswag": {
+          "badge": "EXPIRING",
+          "provider": "claude",
+          "kind": "credits",
+          "source": "demo",
+          "checkedAt": "2026-12-13T11:49:07.690Z",
+          "expiresAt": "2026-12-26T11:49:37.690Z"
+        }
+      }
+    }
+  ],
+  "_meta": {
+    "poolguyswag": {
+      "version": "0.1.0",
+      "spec": "ACP RFD Quotas and Limits (Draft, unstable)",
+      "specUrl": "https://agentclientprotocol.com/rfds/quotas-and-limits",
+      "generatedAt": "2026-12-13T11:49:07.690Z"
+    }
+  }
+}
+```
+
+</details>
+
+`pgs budget --json` prints poolguyswag's own normalized pools with their badge.
+
+## Privacy & Security
+
+- **Local only.** No telemetry, no accounts, nothing uploaded. The only network
+  request poolguyswag makes itself is the DeepSeek balance call, and only when
+  you set the key. The `claude` and `codex` CLIs it starts are your own
+  installs and talk to their services as they normally do.
+- **Keys are never printed.** Environment values are never logged; anything
+  that looks like a key, a credential or an email is masked in output and
+  errors. The DeepSeek key is sent only in the `Authorization` header of the
+  balance request, and redirects are refused.
+- **Read-only probes.** Reset credits are never redeemed.
+- **Safe exec.** A dry run by default; with `--yes` the command is spawned
+  without a shell.
+
+## Contributing
+
+Issues and pull requests are welcome. Before you send a change, run:
+
+```sh
+npm test    # node:test, no dependencies, no network, no real CLIs
+```
+
+Keep it dependency-free, and keep every sample in this README equal to real
+`--demo` output (a test checks that). See [ROADMAP.md](ROADMAP.md) for what is
+planned.
+
+## Disclaimer
+
+A personal-use tool. It is not affiliated with, endorsed by or supported by
+Anthropic, OpenAI, DeepSeek, xAI, Google, Meta or Zed. It only reads your own
+usage through the tools and keys you already have; respect each provider's
+terms of service. Provided as is, with no warranty of any kind.
+
+## License
+
+[Apache-2.0](LICENSE). Copyright 2026 The poolguyswag Authors.
