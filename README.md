@@ -226,9 +226,9 @@ node bin/poolguyswag.mjs plan "refactor the auth module and add tests" --type co
 ```text
 poolguyswag plan · code · complex (heavy) · demo data
 
-Task  refactor the auth module and add tests
+Task  38 chars (text not shown; use --show-task)
 Use   Claude API credits (claude-api) · EXPIRING
-Run   claude -p 'refactor the auth module and add tests'
+Run   claude (arguments not shown; use --show-task)
 
 Why
   • expiring first: Claude API credits has $80.00 left and expires in 13d (hard
@@ -255,8 +255,10 @@ Skipped
 
 Options: `--type code|review|research|bulk|image` (default `code`),
 `--complexity complex|normal` (default `normal`), `--pool <id>`,
-`--allow-reserve`, `--json`. Exit code 3 means no pool has room; the output
-then says how long to wait.
+`--allow-reserve`, `--json`, `--show-task`. Exit code 3 means no pool has room;
+the output then says how long to wait. By default the task text and command
+arguments are not printed (only the pool, the command name and the task
+length); `--show-task` prints them, still with best-effort masking.
 
 ### exec
 
@@ -267,12 +269,17 @@ pgs exec "refactor the auth module and add tests" --complexity complex        # 
 pgs exec "refactor the auth module and add tests" --complexity complex --yes  # really run
 ```
 
-Without `--yes` (or with `-n, --dry-run`) it prints the decision and the exact
-command, then stops. With `-y, --yes` it spawns the command directly (no shell;
+Without `--yes` (or with `-n, --dry-run`) it prints the decision and
+the command name (use `--show-task` for the full
+command), then stops. With `-y, --yes` it spawns the command directly (no shell;
 the task is one argument) and exits with the command's exit code. For the
 Claude subscription pool it removes `ANTHROPIC_API_KEY` from the child's
 environment, because with that key set `claude` bills the API instead of your
 plan. With `--demo`, `--yes` is ignored and nothing runs.
+`--expect <id>` refuses to run when the plan now chooses a different pool than
+the one you approved. A command defined in a project-local
+`poolguyswag.config.json` is only run with `--yes --trust-project-config`, and
+the plan shows where each non-built-in command came from.
 
 ```sh
 node bin/poolguyswag.mjs exec "refactor the auth module and add tests" --type code --complexity complex --demo --no-color
@@ -284,9 +291,9 @@ node bin/poolguyswag.mjs exec "refactor the auth module and add tests" --type co
 ```text
 poolguyswag plan · code · complex (heavy) · demo data
 
-Task  refactor the auth module and add tests
+Task  38 chars (text not shown; use --show-task)
 Use   Claude API credits (claude-api) · EXPIRING
-Run   claude -p 'refactor the auth module and add tests'
+Run   claude (arguments not shown; use --show-task)
 
 Why
   • expiring first: Claude API credits has $80.00 left and expires in 13d (hard
@@ -328,11 +335,12 @@ pgs skill --install claude     # ~/.claude/skills/poolguyswag/SKILL.md
 pgs skill --install codex      # ~/.codex/skills/poolguyswag/SKILL.md
 ```
 
-The skill tells an agent to run `npx poolguyswag plan "<task>" … --json` before
-heavy work, to switch pool rather than model, and never to touch reserve
-credits. That command needs `poolguyswag` installed where the agent's `npx`
-can find it. An existing, different file is not overwritten without `--force`;
-`--dest <dir>` picks another directory.
+The skill tells an agent to run
+`node bin/poolguyswag.mjs plan "<task>" … --json` before heavy work, to switch
+pool rather than model, and never to touch reserve credits. That path is
+relative to the checkout; from any other directory the agent uses the absolute
+path or, after `npm link`, `pgs plan`. An existing, different file is not
+overwritten without `--force`; `--dest <dir>` picks another directory.
 
 ## Configuration
 
@@ -640,10 +648,12 @@ Be aware of what this is and is not:
   request poolguyswag makes itself is the DeepSeek balance call, and only when
   you set the key. The `claude` and `codex` CLIs it starts are your own
   installs and talk to their services as they normally do.
-- **Keys are never printed.** Environment values are never logged; anything
-  that looks like a key, a credential or an email is masked in output and
-  errors. The DeepSeek key is sent only in the `Authorization` header of the
-  balance request, and redirects are refused.
+- **Keys are not logged; output is minimal.** Environment values are never
+  logged; task text and command arguments are not shown unless you pass
+  `--show-task` (including `budget --json`). Masking of common secret formats
+  (keys, tokens, credentials, emails) is best effort, not a guarantee, so do
+  not put secrets in task text. The DeepSeek key is sent only in the
+  `Authorization` header of the balance request, and redirects are refused.
 - **Read-only probes.** Reset credits are never redeemed.
 - **Safe exec.** A dry run by default; with `--yes` the command is spawned
   without a shell.
