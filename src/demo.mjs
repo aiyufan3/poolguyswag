@@ -1,8 +1,10 @@
 /**
- * Demo fixtures for `--demo`: generic round sample numbers whose reset and expiry
- * times are RELATIVE to now, so countdowns always look alive. Nothing here
- * probes anything: synthetic provider payloads are pushed through the same
- * pure mappers the live probes use, so the demo exercises the real code paths.
+ * Demo fixtures for `--demo`: four familiar pools (Claude Max plan, Codex Plus,
+ * DeepSeek, Claude API credits) with generic round sample numbers whose reset
+ * and expiry times are RELATIVE to now, so countdowns always look alive.
+ * Nothing here probes anything: synthetic provider payloads are pushed through
+ * the same pure mappers the live probes use, so the demo exercises the real
+ * code paths.
  */
 import { toMs } from './model.mjs';
 import { buildClaudePools } from './probes/claude.mjs';
@@ -26,36 +28,32 @@ export function demoPools(now = new Date()) {
   const iso = (offset) => new Date(base + offset).toISOString();
   const unix = (offset) => Math.floor((base + offset) / 1000);
 
-  // Claude Max plan: a busy 5-hour window, plus a model with its own weekly cap.
+  // Claude Max plan: a busy 5-hour window and a calmer weekly window.
   const claude = buildClaudePools(
     {
       session: { usedPercent: 74, resetsAt: iso(1 * HOUR + 12 * MINUTE) },
       week: { usedPercent: 41, resetsAt: iso(3 * DAY + 6 * HOUR) },
-      models: [{ model: 'Opus', usedPercent: 80, resetsAt: iso(3 * DAY + 6 * HOUR) }],
+      models: [],
     },
     now,
     { label: 'Claude Max plan' },
   );
 
-  // Codex Plus: quiet windows, a credit balance and one emergency reset credit.
+  // Codex Plus: quiet 5-hour and weekly windows.
   const codexWindows = {
     planType: 'plus',
     primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: unix(3 * HOUR + 40 * MINUTE) },
     secondary: { usedPercent: 20, windowDurationMins: 10080, resetsAt: unix(5 * DAY + 2 * HOUR) },
-    credits: { hasCredits: true, unlimited: false, balance: '120.00' },
   };
   const codex = mapCodexRateLimits(
     {
       rateLimits: codexWindows,
       rateLimitsByLimitId: { codex: codexWindows },
-      rateLimitResetCredits: {
-        availableCount: 1,
-        credits: [{ title: 'Rate limit reset', resetType: 'weekly', status: 'available', expiresAt: unix(13 * DAY) }],
-      },
     },
     now,
   );
 
+  // DeepSeek: a prepaid top-up balance.
   const deepseek = mapDeepseekBalance(
     {
       is_available: true,

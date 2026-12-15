@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `--demo` sample data now shows four pools: Claude Max plan, Codex Plus,
+  DeepSeek and Claude API credits. The Opus weekly, Codex credits and Codex
+  reset credits sample pools are gone from `--demo` output; reserve-pool
+  behaviour is still covered by tests on fixtures.
+- New demo GIF in the README: `pgs budget --demo`, then `pgs plan` burning the
+  expiring Claude API credits first.
+
 ## [0.1.1] - 2026-12-14
 
 ### Added

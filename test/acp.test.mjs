@@ -12,6 +12,7 @@ const snapshotOf = (pools, options) => toAcp(pools, { now: NOW, ...options });
 const only = (p, options) => snapshotOf([p], options).pools[0];
 const demo = snapshotOf(demoPools(NOW));
 const demoPool = (id) => demo.pools.find((p) => p.poolId === id);
+const combined = snapshotOf([resetCredits(), credits('api', 80, 13 * DAY)]);
 
 test('snapshot is exactly { pools, _meta }: no timestamp outside _meta', () => {
   assert.deepEqual(Object.keys(demo), ['pools', '_meta']);
@@ -29,7 +30,7 @@ test('snapshot is exactly { pools, _meta }: no timestamp outside _meta', () => {
 test('every pool and meter uses only RFD fields with valid values', () => {
   const ids = demo.pools.map((p) => p.poolId);
   assert.equal(new Set(ids).size, ids.length, 'poolId is unique within the snapshot');
-  for (const p of demo.pools) {
+  for (const p of [...demo.pools, ...combined.pools]) {
     assert.deepEqual(Object.keys(p).filter((key) => !POOL_KEYS.includes(key)), [], p.poolId);
     assert.ok(Array.isArray(p.meters));
     if ('state' in p) assert.ok(['available', 'exhausted', 'unavailable'].includes(p.state));
@@ -48,7 +49,8 @@ test('nothing unknown is sent: no null, no undefined, no made-up zero', () => {
   const text = JSON.stringify(demo);
   assert.equal(text.includes('null'), false);
   assert.deepEqual(JSON.parse(text), demo, 'no undefined values hide in the object');
-  assert.deepEqual(demoPool('codex-credits').meters, [{ meterId: 'balance', label: 'Balance', remaining: 120, unit: 'credits', status: 'ok' }]);
+  const codexCredits = only(pool('codex-credits', { kind: 'credits', meters: [{ id: 'balance', label: 'Balance', remaining: 120, unit: 'credits' }] }));
+  assert.deepEqual(codexCredits.meters, [{ meterId: 'balance', label: 'Balance', remaining: 120, unit: 'credits', status: 'ok' }]);
   assert.deepEqual(only(pool('p', { meters: [{ id: 'mystery' }] })).meters, [{ meterId: 'mystery' }]);
   assert.deepEqual(only(pool('p', { meters: [{ id: 'spend', used: 0, unit: 'USD' }] })).meters[0].used, 0, 'a reported zero is kept');
 });
@@ -56,7 +58,8 @@ test('nothing unknown is sent: no null, no undefined, no made-up zero', () => {
 test('Claude and Codex mappings follow the RFD examples', () => {
   const plan = demoPool('claude-plan');
   assert.deepEqual(plan.meters.map((m) => [m.meterId, m.window, m.usedPercent]), [['five_hour', 'PT5H', 74], ['seven_day', 'P7D', 41]]);
-  assert.equal(demoPool('claude-opus-weekly').label, 'Opus weekly');
+  const opus = only(pool('claude-opus-weekly', { label: 'Opus weekly', meters: [meter('seven_day', 'P7D', 30)] }));
+  assert.equal(opus.label, 'Opus weekly');
   assert.deepEqual(demoPool('codex').meters.map((m) => [m.meterId, m.window, m.usedPercent]), [['primary', 'PT5H', 12], ['secondary', 'P7D', 20]]);
   const unlimited = only(pool('codex-credits', { kind: 'credits', state: 'available', note: 'Unlimited credits' }));
   assert.deepEqual([unlimited.state, unlimited.meters, unlimited.description], ['available', [], 'Unlimited credits']);
@@ -68,14 +71,18 @@ test('currency amounts are numbers in main units', () => {
 });
 
 test('expiry, reserve and badge travel only in pool._meta.poolguyswag', () => {
-  const reserve = demoPool('codex-reset-credits');
+  const reserve = only(resetCredits());
   const meta = reserve._meta.poolguyswag;
-  assert.deepEqual([meta.badge, meta.reserve, meta.kind, meta.provider, meta.source], ['EXPIRING', true, 'reserve', 'codex', 'demo']);
+  assert.deepEqual([meta.badge, meta.reserve, meta.kind, meta.provider], ['EXPIRING', true, 'reserve', 'codex']);
+  assert.equal(meta.source, 'live');
+  assert.equal(demoPool('claude-api')._meta.poolguyswag.source, 'demo');
   assert.match(meta.expiresAt, RFC3339);
   assert.equal(demoPool('claude-api')._meta.poolguyswag.badge, 'EXPIRING');
   assert.equal('reserve' in demoPool('claude-api')._meta.poolguyswag, false);
   assert.equal('expiresAt' in demoPool('codex')._meta.poolguyswag, false);
-  for (const p of demo.pools) for (const key of ['expiresAt', 'reserve', 'badge', 'status']) assert.equal(key in p, false);
+  for (const p of [...demo.pools, reserve, ...combined.pools]) {
+    for (const key of ['expiresAt', 'reserve', 'badge', 'status']) assert.equal(key in p, false, `${p.poolId}.${key}`);
+  }
 });
 
 test('meter.status: warning from the tight threshold, exceeded at the limit', () => {
@@ -110,7 +117,7 @@ test('reset prose that could not be resolved is an extension, not resetsAt', () 
 });
 
 test('--jsonrpc wraps the snapshot as a quota/status_update notification', () => {
-  const snapshot = snapshotOf([resetCredits(), credits('api', 80, 13 * DAY)]);
+  const snapshot = combined;
   assert.deepEqual(toAcpJsonRpc(snapshot), { jsonrpc: '2.0', method: 'quota/status_update', params: snapshot });
   assert.equal(snapshot.pools[1]._meta.poolguyswag.expiresAt, at(13 * DAY));
 });
