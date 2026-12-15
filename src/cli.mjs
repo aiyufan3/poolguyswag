@@ -13,6 +13,7 @@ import { collectPools } from './probes/index.mjs';
 import { redact, redactDeep, sanitizeError, secretsFromEnv } from './redact.mjs';
 import { colorEnabled, renderBudget, renderPlan } from './render.mjs';
 import { RouterError, plan } from './router.mjs';
+import { safeText } from './safe-text.mjs';
 import { installSkill, readSkill } from './skill.mjs';
 import { TRUST_FLAG, commandTrust } from './trust.mjs';
 import { NAME, VERSION } from './version.mjs';
@@ -87,7 +88,7 @@ async function budget(flags, _positionals, ctx) {
     const shownPools = disclosePools(withStatus(pools, options), { showTask: flags['show-task'] === true });
     ctx.json({ version: VERSION, generatedAt: toIso(now), ...(demo ? { demo: true } : {}), pools: shownPools });
   } else {
-    ctx.out(renderBudget(pools, { ...options, demo, color: ctx.color }));
+    ctx.out(renderBudget(pools, { ...options, demo, color: ctx.color, mask: ctx.mask }));
   }
   return EXIT.OK;
 }
@@ -120,14 +121,14 @@ const route = (run) => async (flags, positionals, ctx) => {
   const showTask = flags['show-task'] === true;
   const view = disclose(decision, { showTask });
   if (flags.json) ctx.json({ ...view, ...(trust.source ? { commandSource: trust.source } : {}), ...(demo ? { demo: true } : {}), ...(run ? { dryRun } : {}) });
-  else ctx.out(renderPlan(view, { color: ctx.color, demo, showTask }));
-  if (!flags.json) trust.lines.forEach((text) => ctx.out(text));
+  else ctx.out(renderPlan(view, { color: ctx.color, demo, showTask, mask: ctx.mask }));
+  if (!flags.json) trust.lines.forEach((text) => ctx.out(safeText(ctx.mask(text))));
   if (trust.refusal) return ctx.err(trust.refusal), EXIT.ERROR; // nothing is spawned without the opt-in
   if (!run) return decision.chosen ? EXIT.OK : EXIT.NO_POOL;
   const mismatch = unexpectedPool(decision, flags.expect);
   if (mismatch) return ctx.err(mismatch), EXIT.ERROR; // nothing is spawned, even with --yes
 
-  const log = flags.json ? ctx.err : ctx.out; // keep stdout pure JSON with --json
+  const log = (line) => (flags.json ? ctx.err : ctx.out)(safeText(ctx.mask(line))); // keep stdout pure JSON with --json
   if (!flags.json) log('');
   if (demo && flags.yes) log('note: --yes is ignored with --demo');
   const childStdout = flags.json ? 'stderr' : 'inherit'; // the command must not write into the JSON either

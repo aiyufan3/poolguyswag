@@ -1,0 +1,49 @@
+name: Bug report
+description: Report something that does not work as expected
+title: '[bug] '
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What did you see, and what did you expect instead?
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: Command run
+      placeholder: 'pgs plan "fix the tests" --demo'
+  - type: input
+    id: pgs-version
+    attributes:
+      label: pgs version
+      placeholder: 0.1.1
+  - type: input
+    id: node-version
+    attributes:
+      label: Node version
+      placeholder: 22.0.0
+  - type: dropdown
+    id: os
+    attributes:
+      label: OS
+      options:
+        - macOS
+        - Linux
+        - Windows
+        - other
+  - type: textarea
+    id: budget-json
+    attributes:
+      label: Output of budget --json
+      description: Please remove anything private before pasting.
+      render: json
+  - type: checkboxes
+    id: no-secrets
+    attributes:
+      label: No secrets
+      options:
+        - label: I confirm that no keys or secrets are pasted in this issue
+          required: true

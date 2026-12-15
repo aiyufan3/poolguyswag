@@ -1,0 +1,51 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.1] - 2026-12-14
+
+### Added
+
+- First-run hint when nothing is set up: `budget` lists next steps, and `plan`
+  recommends setting up or trying `--demo`.
+- README quickstart using `npx` straight from GitHub.
+- CHANGELOG, SECURITY, CONTRIBUTING and issue templates.
+
+### Changed
+
+- README hero.
+
+### Security
+
+- Control characters, C1 controls and line/paragraph separators in config
+  labels, pool names and messages are now escaped (`\n`, `\t`, `\xHH`,
+  `\uHHHH`) in `budget`, `plan` and `exec` text output, so a config file
+  cannot inject terminal escape sequences.
+- Secret masking runs before escaping, so a credential split by a control
+  character is still masked.
+
+## [0.1.0] - 2026-12-14
+
+First release.
+
+### Added
+
+- `budget`, `plan`, `exec` and `skill` commands.
+- Live, zero-model-token probes for Claude Code, Codex and DeepSeek.
+- Manual pools defined in the config file.
+- Routing rules:
+  - Expiring credits are used first on the code, review and research routes
+    (bulk tasks try DeepSeek first; every route is configurable).
+  - When pgs picks the pool, heavy tasks avoid 5-hour windows at 70% or more.
+  - Switch pool, not model.
+  - Reserve pools are used only with `--allow-reserve` or `allowReserve` in the
+    config, and then rank after eligible normal pools and before pools whose quota is unknown.
+- ACP Quotas and Limits Draft snapshot via `budget --acp`, and a
+  `quota/status_update` notification via `--acp --jsonrpc`.
+- JSON output.
+- `exec` is a dry run by default.
