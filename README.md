@@ -658,7 +658,7 @@ Be aware of what this is and is not:
   ],
   "_meta": {
     "poolguyswag": {
-      "version": "0.1.0",
+      "version": "0.1.1",
       "spec": "ACP RFD Quotas and Limits (Draft, unstable)",
       "specUrl": "https://agentclientprotocol.com/rfds/quotas-and-limits",
       "generatedAt": "2026-12-13T11:49:07.690Z"
