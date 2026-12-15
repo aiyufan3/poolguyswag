@@ -2,12 +2,9 @@
 
 # poolguyswag
 
-**You already paid for Claude Max, Codex Plus, and expiring API credits.
-poolguyswag (`pgs`) watches every live window and routes each task before you
-hit a wall—or waste $100.**
+**One builder. A team of AI coding agents. Every pool in one view.**
 
-A local compute scheduler for AI coding subscriptions, CLI harnesses and
-expiring API credit pools.
+> The bridge between agent platforms: pgs shows every AI coding subscription and credit pool in one ACP-shaped view and routes each task to the right pool.
 
 ![Node.js >= 20](https://img.shields.io/badge/Node.js-%3E%3D_20-339933)
 ![Zero Dependencies](https://img.shields.io/badge/Zero-Dependencies-2ea44f)
@@ -24,6 +21,36 @@ expiring API credit pools.
 [Privacy](#privacy--security)
 
 </div>
+
+<!-- Demo GIF placeholder: docs/demo.gif (pgs budget --demo, then pgs plan) -->
+
+## The new job: routing agents across pools
+
+One builder now runs a team of AI coding agents across several pools: Claude
+Code plans, Codex plans, DeepSeek pay-as-you-go, API credits that expire.
+Routing work across those pools is a new job. `pgs` is the bridge between
+agent platforms: it speaks the Agent Client Protocol (ACP) quota format (a
+Draft), so one view covers every pool and no single vendor locks you in.
+
+```text
+   agents                 pgs                   pools
+                  +--------------------+   +--> Claude Code plan
+Claude Code --+   | ACP quota snapshot |   +--> Codex plan
+              +-->| (Draft)  +  router |---+--> DeepSeek balance
+Codex --------+   +--------------------+   +--> expiring API credits
+                                           +--> any CLI in your config
+```
+
+## 30-second quickstart
+
+```bash
+# Every pool in one view, on demo data, nothing to install
+npx github:aiyufan3/poolguyswag budget --demo
+# Ask which pool should take a complex task
+npx github:aiyufan3/poolguyswag plan --demo "refactor auth across 40 files"
+# Install the skill so Claude Code asks pgs plan --json before heavy work
+npx github:aiyufan3/poolguyswag skill --install claude
+```
 
 ---
 
@@ -60,11 +87,10 @@ Status badges: `CALM`, `WARM` (>= 50% used), `TIGHT` (>= 85%, or a window of
 within 14 days), `UNKNOWN` (no data). A value the provider did not report is
 shown as `—`, never as 0.
 
-> **Install note.** v0.1 runs from a checkout and is not on the npm registry
-> yet. `npm link` in the checkout puts `poolguyswag` and its short alias `pgs`
-> on your `PATH`; the examples below use `pgs`, and `node bin/poolguyswag.mjs`
-> always works in its place. Once the package is published, the one-liner
-> becomes `npx poolguyswag budget --demo`.
+> **Install.** Run it today with `npx github:aiyufan3/poolguyswag <command>`,
+> or from a checkout: `npm link` puts `poolguyswag` and `pgs` on PATH, and
+> `node bin/poolguyswag.mjs` always works. Once the package is on npm, the
+> one-liner becomes `npx poolguyswag budget --demo`.
 
 ## Why poolguyswag
 

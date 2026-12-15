@@ -6,6 +6,8 @@ import { DEFAULT_THRESHOLDS, balanceOf, deriveStatus, formatCountdown, isNum, is
 import { describeExpiry, fmtAmount, fmtClock, isCurrency, roundPercent } from './format.mjs';
 import { NAME } from './version.mjs';
 import { disclose } from './disclose.mjs';
+import { safeDeep } from './safe-text.mjs';
+import { SETUP_LINES, needsSetup } from './setup.mjs';
 
 export const WIDTH = 80;
 const BAR = 8;
@@ -61,6 +63,7 @@ function emptyMessage(pool) {
  * @returns {string}
  */
 export function renderBudget(pools = [], { thresholds, now = Date.now(), color = false, demo = false } = {}) {
+  pools = safeDeep(pools);
   const paint = painter(color);
   const t = { ...DEFAULT_THRESHOLDS, ...thresholds };
   const head = [paint(NAME, 'bold'), `${pools.length} pool${pools.length === 1 ? '' : 's'}`, `checked ${fmtClock(now, now)}`];
@@ -104,7 +107,8 @@ export function renderBudget(pools = [], { thresholds, now = Date.now(), color =
   const tip = burn
     ? `Burn first: ${burn.label} — ${fmtAmount(balanceOf(burn), unit)} left, ${describeExpiry(burn, now)}`
     : `Next: ${NAME} plan "<task>" picks the pool for you`;
-  return `${[...lines, '', fit(tip, WIDTH).trimEnd()].join('\n')}\n`;
+  const tail = needsSetup(pools) ? SETUP_LINES : [fit(tip, WIDTH).trimEnd()];
+  return `${[...lines, '', ...tail].join('\n')}\n`;
 }
 
 /**
@@ -115,7 +119,7 @@ export function renderBudget(pools = [], { thresholds, now = Date.now(), color =
  * @returns {string}
  */
 export function renderPlan(decision, { color = false, demo = false, showTask = false } = {}) {
-  decision = disclose(decision, { showTask });
+  decision = safeDeep(disclose(decision, { showTask }));
   const paint = painter(color);
   const { chosen } = decision;
   const head = [paint(`${NAME} plan`, 'bold'), decision.type, decision.heavy ? `${decision.complexity} (heavy)` : decision.complexity];

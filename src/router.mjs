@@ -27,6 +27,7 @@ import { buildArgv, formatCommand } from './command.mjs';
 import { describeMeter, describePool, fmtAmount, fmtClock, fmtPercent, meterName } from './format.mjs';
 import { shownValue } from './disclose.mjs';
 import { commandFor } from './probes/common.mjs';
+import { SETUP_ADVICE, needsSetup } from './setup.mjs';
 
 /** Bad input to plan(): unknown pool, reserve not allowed, bad type… `code` says which. */
 export class RouterError extends Error {
@@ -164,7 +165,8 @@ function waitAdvice(assessed, ctx) {
     const clock = fmtClock(next.readyAt, ctx.now, ctx.timeZone);
     parts.push(`wait until ${clock} (in ${formatCountdown(next.readyAt, ctx.now)}): ${next.pool.label} has room again once its ${meters} resets`);
   } else {
-    parts.push('no pool that can run this reports a reset time — check the usage pages, or top up a credit pool');
+    const unset = needsSetup(assessed.map((entry) => entry.pool));
+    parts.push(unset ? SETUP_ADVICE : 'no pool that can run this reports a reset time — check the usage pages, or top up a credit pool');
   }
   const reserve = assessed.find((entry) => entry.reserveOnly);
   if (reserve) parts.push(`emergency option: --allow-reserve (${reserve.pool.label}: ${describePool(reserve.pool, ctx.now)})`);
