@@ -1,11 +1,18 @@
 <div align="center">
 
-# poolguyswag
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+  <img src="docs/assets/logo-light.svg" alt="pgs logo: a cable-stayed bridge next to the word pgs" width="360">
+</picture>
+
+<h1>poolguyswag</h1>
 
 **One builder. A team of AI coding agents. Every pool in one view.**
 
-> The bridge between agent platforms: pgs shows every AI coding subscription and credit pool in one ACP-shaped view and routes each task to the right pool.
+**The bridge between agent platforms: pgs shows every AI coding subscription and
+credit pool in one ACP-shaped view and routes each task to the right pool.**
 
+[![test](https://github.com/aiyufan3/poolguyswag/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/aiyufan3/poolguyswag/actions/workflows/test.yml)
 ![Node.js >= 20](https://img.shields.io/badge/Node.js-%3E%3D_20-339933)
 ![Zero Dependencies](https://img.shields.io/badge/Zero-Dependencies-2ea44f)
 [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
@@ -22,7 +29,7 @@
 
 </div>
 
-<!-- Demo GIF placeholder: docs/demo.gif (pgs budget --demo, then pgs plan) -->
+<p align="center"><img src="docs/assets/demo.gif" alt="Terminal demo: pgs budget --demo lists every pool with its usage and remaining balance, pgs plan --demo picks the pool for a task, and pgs budget --demo --acp shows one pool from the ACP Quotas and Limits output" width="900"></p>
 
 ## The new job: routing agents across pools
 
