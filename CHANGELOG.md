@@ -44,7 +44,7 @@ First release.
   - When pgs picks the pool, heavy tasks avoid 5-hour windows at 70% or more.
   - Switch pool, not model.
   - Reserve pools are used only with `--allow-reserve` or `allowReserve` in the
-    config, and then rank after every normal pool.
+    config, and then rank after eligible normal pools and before pools whose quota is unknown.
 - ACP Quotas and Limits Draft snapshot via `budget --acp`, and a
   `quota/status_update` notification via `--acp --jsonrpc`.
 - JSON output.

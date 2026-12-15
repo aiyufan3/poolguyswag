@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { runCli, tempDir } from './helpers.mjs';
+import { NOW, runCli, tempDir } from './helpers.mjs';
 
 const TAB = String.fromCharCode(9);
 const LF = String.fromCharCode(10);
@@ -41,6 +41,14 @@ test('budget masks a key placed after a control character in a label', async (t)
   const { code, stdout } = await runCli(['budget', '--config', file, '--no-color']);
   assert.equal(code, 0);
   assert.ok(!stdout.includes(KEY_TAIL));
+});
+
+test('budget keeps derived status when a secret matches part of a date', async () => {
+  const value = ['2026', '12'].join('-');
+  const { code, stdout } = await runCli(['budget', '--demo', '--no-color'], { env: { MY_TOKEN: value }, now: NOW });
+  assert.equal(code, 0);
+  assert.ok(stdout.includes('EXPIRING'));
+  assert.ok(stdout.includes('Burn first'));
 });
 
 test('plan masks a key placed after a control character in a label', async (t) => {
