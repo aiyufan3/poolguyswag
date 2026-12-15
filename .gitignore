@@ -21,8 +21,7 @@ coverage/
 .DS_Store
 Thumbs.db
 
-# Private notes and local task state
-ENGINEERING.md
+# Local task state
 .state/
 *.state.json
 
