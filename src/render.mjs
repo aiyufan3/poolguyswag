@@ -59,11 +59,11 @@ function emptyMessage(pool) {
  * The budget table: POOL | METER | USED | LEFT | RESETS/EXPIRES | STATUS.
  * Percentages sit under their USED / LEFT headers; unknown values show "—".
  * @param {import('./model.mjs').Pool[]} pools
- * @param {{ thresholds?: object, now?: Date|number|string, color?: boolean, demo?: boolean }} [options]
+ * @param {{ thresholds?: object, now?: Date|number|string, color?: boolean, demo?: boolean, mask?: (value: any) => any }} [options]
  * @returns {string}
  */
-export function renderBudget(pools = [], { thresholds, now = Date.now(), color = false, demo = false } = {}) {
-  pools = safeDeep(pools);
+export function renderBudget(pools = [], { thresholds, now = Date.now(), color = false, demo = false, mask = (value) => value } = {}) {
+  pools = safeDeep(mask(pools));
   const paint = painter(color);
   const t = { ...DEFAULT_THRESHOLDS, ...thresholds };
   const head = [paint(NAME, 'bold'), `${pools.length} pool${pools.length === 1 ? '' : 's'}`, `checked ${fmtClock(now, now)}`];
@@ -115,11 +115,11 @@ export function renderBudget(pools = [], { thresholds, now = Date.now(), color =
  * A plan() decision as text: the choice, the exact command, the reasons,
  * the fallback chain, what was skipped and any warnings.
  * @param {ReturnType<typeof import('./router.mjs').plan>} decision
- * @param {{ color?: boolean, demo?: boolean, showTask?: boolean }} [options]
+ * @param {{ color?: boolean, demo?: boolean, showTask?: boolean, mask?: (value: any) => any }} [options]
  * @returns {string}
  */
-export function renderPlan(decision, { color = false, demo = false, showTask = false } = {}) {
-  decision = safeDeep(disclose(decision, { showTask }));
+export function renderPlan(decision, { color = false, demo = false, showTask = false, mask = (value) => value } = {}) {
+  decision = safeDeep(mask(disclose(decision, { showTask })));
   const paint = painter(color);
   const { chosen } = decision;
   const head = [paint(`${NAME} plan`, 'bold'), decision.type, decision.heavy ? `${decision.complexity} (heavy)` : decision.complexity];

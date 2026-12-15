@@ -47,9 +47,12 @@ Codex --------+   +--------------------+   +--> expiring API credits
 # Every pool in one view, on demo data, nothing to install
 npx github:aiyufan3/poolguyswag budget --demo
 # Ask which pool should take a complex task
-npx github:aiyufan3/poolguyswag plan --demo "refactor auth across 40 files"
-# Install the skill so Claude Code asks pgs plan --json before heavy work
-npx github:aiyufan3/poolguyswag skill --install claude
+npx github:aiyufan3/poolguyswag plan --demo "refactor auth across 40 files" \
+  --type code --complexity complex
+# The skill calls pgs, so put pgs on PATH from a checkout first
+git clone https://github.com/aiyufan3/poolguyswag && cd poolguyswag && npm link
+# Claude Code now asks pgs plan --json before heavy work
+pgs skill --install claude
 ```
 
 ---

@@ -14,7 +14,7 @@ body:
     id: command
     attributes:
       label: Command run
-      placeholder: pgs plan --demo
+      placeholder: 'pgs plan "fix the tests" --demo'
   - type: input
     id: pgs-version
     attributes:
