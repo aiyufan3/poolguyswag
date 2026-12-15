@@ -1,0 +1,28 @@
+{
+  "_comment": "Synthetic bodies of GET https://api.deepseek.com/user/balance. Amounts are decimal strings in the currency's main unit.",
+  "available": {
+    "is_available": true,
+    "balance_infos": [
+      { "currency": "CNY", "total_balance": "150.00", "granted_balance": "0.00", "topped_up_balance": "150.00" }
+    ]
+  },
+  "multiCurrency": {
+    "_comment": "Two currencies: one meter each (balance_cny, balance_usd).",
+    "is_available": true,
+    "balance_infos": [
+      { "currency": "CNY", "total_balance": "12.30", "granted_balance": "2.30", "topped_up_balance": "10.00" },
+      { "currency": "USD", "total_balance": "4.50", "granted_balance": "0.00", "topped_up_balance": "4.50" }
+    ]
+  },
+  "insufficient": {
+    "_comment": "Balance used up: is_available=false and a zero balance.",
+    "is_available": false,
+    "balance_infos": [
+      { "currency": "USD", "total_balance": "0.00", "granted_balance": "0.00", "topped_up_balance": "0.00" }
+    ]
+  },
+  "malformed": {
+    "_comment": "Not a balance body (e.g. an error object returned with HTTP 200): probe.ok=false.",
+    "error": { "message": "Authentication Fails", "type": "authentication_error" }
+  }
+}

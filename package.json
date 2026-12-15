@@ -1,0 +1,38 @@
+{
+  "name": "poolguyswag",
+  "version": "0.1.0",
+  "description": "You already paid for Claude Max, Codex Plus, and expiring API credits. poolguyswag (pgs) watches every live window and routes each task before you hit a wall—or waste $100.",
+  "keywords": [
+    "claude-code",
+    "codex",
+    "deepseek",
+    "quota",
+    "rate-limits",
+    "usage",
+    "scheduler",
+    "router",
+    "acp",
+    "agent-client-protocol",
+    "cli"
+  ],
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "poolguyswag": "bin/poolguyswag.mjs",
+    "pgs": "bin/poolguyswag.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "skills",
+    "README.md",
+    "LICENSE",
+    "ROADMAP.md"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

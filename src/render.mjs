@@ -1,0 +1,144 @@
+/**
+ * Terminal rendering: the budget table and the plan view. Every line fits in
+ * 80 columns. ANSI color is used only when `color` is true (see colorEnabled).
+ */
+import { DEFAULT_THRESHOLDS, balanceOf, deriveStatus, formatCountdown, isNum, isShortWindow, toMs, windowShort } from './model.mjs';
+import { describeExpiry, fmtAmount, fmtClock, isCurrency, roundPercent } from './format.mjs';
+import { NAME } from './version.mjs';
+import { disclose } from './disclose.mjs';
+
+export const WIDTH = 80;
+const BAR = 8;
+const DASH = '—';
+const SGR = { bold: 1, dim: 2, red: 31, green: 32, yellow: 33, magenta: 35, cyan: 36 };
+const BADGE = { CALM: ['green'], WARM: ['yellow'], TIGHT: ['magenta'], EXHAUSTED: ['red', 'bold'], EXPIRING: ['cyan', 'bold'], UNKNOWN: ['dim'] };
+
+/** Color only on a real terminal, and never with --no-color or NO_COLOR. */
+export function colorEnabled({ stream, env = {}, noColor = false } = {}) {
+  return !noColor && !env.NO_COLOR && env.TERM !== 'dumb' && stream?.isTTY === true;
+}
+
+const painter = (on) => (text, ...names) => (on && text ? `\u001b[${names.map((n) => SGR[n]).join(';')}m${text}\u001b[0m` : text);
+
+/** Pad to `width`, or cut with an ellipsis. */
+function fit(text, width) {
+  const chars = [...String(text)];
+  return chars.length > width ? `${chars.slice(0, width - 1).join('')}…` : String(text).padEnd(width);
+}
+
+/** Word-wrap to `width`; `first` prefixes line one, `rest` the following lines. */
+export function wrap(text, width = WIDTH, first = '', rest = first) {
+  const lines = [];
+  let prefix = first;
+  let body = '';
+  for (const word of String(text).split(/\s+/).filter(Boolean)) {
+    if (body && prefix.length + body.length + 1 + word.length > width) {
+      lines.push(prefix + body);
+      prefix = rest;
+      body = word;
+    } else body = body ? `${body} ${word}` : word;
+  }
+  return [...lines, prefix + body];
+}
+
+/** "5h" / "7d" for windows, the unit for countable balances ("credits"), else "balance". */
+function meterTag(meter) {
+  const unitTag = meter.unit && !isCurrency(meter.unit) && meter.unit.length <= 7;
+  return windowShort(meter.window) ?? (unitTag ? meter.unit : /^balance/.test(meter.id) ? 'balance' : meter.id);
+}
+
+function emptyMessage(pool) {
+  const probe = pool.probe ?? {};
+  if (probe.skipped) return pool.note ? `${probe.skipped} — ${pool.note}` : probe.skipped;
+  return probe.ok ? (pool.note ?? 'no usage data') : `probe failed: ${probe.error ?? 'unknown error'}`;
+}
+
+/**
+ * The budget table: POOL | METER | USED | LEFT | RESETS/EXPIRES | STATUS.
+ * Percentages sit under their USED / LEFT headers; unknown values show "—".
+ * @param {import('./model.mjs').Pool[]} pools
+ * @param {{ thresholds?: object, now?: Date|number|string, color?: boolean, demo?: boolean }} [options]
+ * @returns {string}
+ */
+export function renderBudget(pools = [], { thresholds, now = Date.now(), color = false, demo = false } = {}) {
+  const paint = painter(color);
+  const t = { ...DEFAULT_THRESHOLDS, ...thresholds };
+  const head = [paint(NAME, 'bold'), `${pools.length} pool${pools.length === 1 ? '' : 's'}`, `checked ${fmtClock(now, now)}`];
+  if (demo) head.push('demo data');
+  const lines = [head.join(' · '), '', paint(`${fit('POOL', 19)}  ${fit('METER', 7)} ${fit('USED', 13)}  ${fit('LEFT', 9)}  ${fit('RESETS/EXPIRES', 14)}  STATUS`, 'dim')];
+  let burn;
+
+  for (const pool of pools) {
+    const status = deriveStatus(pool, { thresholds: t, now });
+    const badge = paint(status, ...BADGE[status]);
+    const expiry = describeExpiry(pool, now)?.replace(/^(expires in \S+).*$/, '$1');
+    const meters = pool.meters ?? [];
+    if (status === 'EXPIRING' && !pool.reserve && !(toMs(burn?.expiresAt) <= toMs(pool.expiresAt))) burn = pool;
+    if (meters.length === 0) lines.push(`${fit(pool.label, 19)}  ${paint(fit(emptyMessage(pool), 48), 'dim')}  ${badge}`);
+    meters.forEach((meter, index) => {
+      const p = meter.usedPercent;
+      const tag = meterTag(meter);
+      let used = fit(isNum(meter.used) ? fmtAmount(meter.used, meter.unit) : DASH, BAR + 5);
+      if (isNum(p)) {
+        const cells = p >= 100 ? BAR : Math.min(BAR - 1, Math.round((Math.max(0, p) / 100) * BAR));
+        const hot = p >= t.tight || (isShortWindow(meter) && p >= t.shortWindowBlockHeavy);
+        const tone = p >= 100 ? 'red' : hot ? 'magenta' : p >= t.warm ? 'yellow' : 'green';
+        used = `${paint('█'.repeat(cells), tone)}${paint('░'.repeat(BAR - cells), 'dim')} ${`${roundPercent(p, 0)}%`.padStart(4)}`;
+      }
+      const left = isNum(meter.remaining)
+        ? fmtAmount(meter.remaining, meter.unit, { bare: tag === meter.unit })
+        : isNum(p) ? `${Math.max(0, 100 - roundPercent(p, 0))}%` : DASH;
+      const reset = formatCountdown(meter.resetsAt, now);
+      const when = reset ? (reset === 'now' ? 'due now' : `in ${reset}`)
+        : meter.resetsRaw ?? (isShortWindow(meter) && p === 0 ? 'not started' : (index === 0 && expiry) || DASH);
+      const label = fit(index === 0 ? pool.label : '', 19);
+      lines.push(`${label}  ${paint(fit(tag, 7), 'dim')} ${used}  ${fit(left, 9)}  ${fit(when, 14)}  ${index === 0 ? badge : ''}`.trimEnd());
+    });
+  }
+
+  for (const pool of pools) {
+    const probe = pool.probe ?? {};
+    if (!probe.ok && !probe.skipped) lines.push(...wrap(`${pool.label}: probe failed — ${probe.error ?? 'unknown error'}`, WIDTH, '! ', '  '));
+  }
+  const unit = burn?.meters?.find((meter) => meter.remaining === balanceOf(burn))?.unit;
+  const tip = burn
+    ? `Burn first: ${burn.label} — ${fmtAmount(balanceOf(burn), unit)} left, ${describeExpiry(burn, now)}`
+    : `Next: ${NAME} plan "<task>" picks the pool for you`;
+  return `${[...lines, '', fit(tip, WIDTH).trimEnd()].join('\n')}\n`;
+}
+
+/**
+ * A plan() decision as text: the choice, the exact command, the reasons,
+ * the fallback chain, what was skipped and any warnings.
+ * @param {ReturnType<typeof import('./router.mjs').plan>} decision
+ * @param {{ color?: boolean, demo?: boolean, showTask?: boolean }} [options]
+ * @returns {string}
+ */
+export function renderPlan(decision, { color = false, demo = false, showTask = false } = {}) {
+  decision = disclose(decision, { showTask });
+  const paint = painter(color);
+  const { chosen } = decision;
+  const head = [paint(`${NAME} plan`, 'bold'), decision.type, decision.heavy ? `${decision.complexity} (heavy)` : decision.complexity];
+  if (demo) head.push('demo data');
+  const lines = [head.join(' · '), '', ...(decision.task === undefined ? [`Task  ${decision.taskLength} chars (text not shown; use --show-task)`] : wrap(decision.task, WIDTH, 'Task  ', '      '))];
+  if (chosen) {
+    lines.push(`Use   ${paint(chosen.label, 'bold')} (${chosen.poolId}) · ${paint(chosen.status, ...BADGE[chosen.status])}`);
+    lines.push(`Run   ${decision.command ?? (typeof decision.commandName === 'string' ? `${decision.commandName} (arguments not shown; use --show-task)` : null) ?? '— no command template —'}`); // never wrapped: must stay copy-pasteable
+  } else {
+    lines.push(`Use   ${paint('no eligible pool', 'red', 'bold')}`, ...wrap(decision.recommendation, WIDTH, 'Next  ', '      '));
+  }
+  const section = (title, items, bullet, tone) => {
+    if (items.length === 0) return;
+    lines.push('', paint(title, 'dim'));
+    items.forEach((item, i) => {
+      const first = `  ${bullet === '#' ? `${i + 1}.` : bullet} `;
+      const wrapped = wrap(item, WIDTH, first, ' '.repeat(first.length)); // hanging indent under the text
+      lines.push(...wrapped.map((text) => (tone ? paint(text, tone) : text)));
+    });
+  };
+  section('Why', decision.reasons, '•');
+  section('Fallbacks, in order', decision.fallbackChain.map((f) => `${f.label} (${f.poolId}) · ${f.status}: ${f.why}`), '#');
+  section('Skipped', decision.skipped.map((s) => `${s.label} (${s.poolId}): ${s.why}`), '-');
+  section('Warnings', decision.warnings, '!', 'yellow');
+  return `${lines.join('\n')}\n`;
+}

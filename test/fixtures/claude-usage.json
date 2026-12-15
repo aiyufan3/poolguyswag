@@ -1,0 +1,122 @@
+{
+  "_comment": "Synthetic stdout objects of `claude -p /usage --output-format json --no-session-persistence`. The parser reads the prose in `stdout.result`. `now` pins the clock so relative reset prose resolves deterministically.",
+  "typical": {
+    "now": "2026-12-13T15:00:00Z",
+    "stdout": {
+      "type": "result",
+      "subtype": "success",
+      "is_error": false,
+      "duration_ms": 41,
+      "duration_api_ms": 0,
+      "num_turns": 1,
+      "result": "Current session: 5% used · resets 3pm (America/New_York)\nCurrent week (all models): 36% used · resets Dec 14, 7am (America/New_York)\nCurrent week (Fable): 90% used · resets Dec 14, 6:59am (America/New_York)",
+      "session_id": "00000000-0000-0000-0000-000000000000",
+      "total_cost_usd": 0
+    },
+    "expectResetsAt": {
+      "claude-plan/five_hour": "2026-12-13T20:00:00.000Z",
+      "claude-plan/seven_day": "2026-12-14T12:00:00.000Z",
+      "claude-fable-weekly/seven_day": "2026-12-14T11:59:00.000Z"
+    }
+  },
+  "progressSegment": {
+    "_comment": "Newer format: a header line, and a progress segment (\"4h 25m of 5h\", \"day 6 of 7\") between \"% used\" and \"resets\". The segment is ignored.",
+    "now": "2026-12-13T10:15:00Z",
+    "stdout": {
+      "type": "result",
+      "subtype": "success",
+      "is_error": false,
+      "duration_ms": 41,
+      "duration_api_ms": 0,
+      "num_turns": 1,
+      "result": "You are currently using your subscription to power your Claude Code usage\n\nCurrent session: 100% used · 4h 25m of 5h · resets Dec 13, 5:50am (America/New_York)\nCurrent week (all models): 70% used · day 6 of 7 · resets Dec 14, 7am (America/New_York)\nCurrent week (Fable): 100% used · resets Dec 14, 7am (America/New_York)",
+      "session_id": "00000000-0000-0000-0000-000000000000",
+      "total_cost_usd": 0
+    },
+    "expectResetsAt": {
+      "claude-plan/five_hour": "2026-12-13T10:50:00.000Z",
+      "claude-plan/seven_day": "2026-12-14T12:00:00.000Z",
+      "claude-fable-weekly/seven_day": "2026-12-14T12:00:00.000Z"
+    }
+  },
+  "sessionNotStarted": {
+    "_comment": "0% with no reset time: the 5-hour window has not started yet.",
+    "now": "2026-12-13T15:00:00Z",
+    "stdout": {
+      "type": "result",
+      "subtype": "success",
+      "is_error": false,
+      "result": "Current session: 0% used\nCurrent week (all models): 36% used · resets Dec 14, 7am (America/New_York)",
+      "session_id": "00000000-0000-0000-0000-000000000000",
+      "total_cost_usd": 0
+    }
+  },
+  "bulletsAndDecimals": {
+    "_comment": "Alternative bullet character, decimal percentages, minutes, another zone, indented lines.",
+    "now": "2026-12-13T15:00:00Z",
+    "stdout": {
+      "type": "result",
+      "subtype": "success",
+      "is_error": false,
+      "result": "Usage\n  Current session: 12.5% used • resets 8:30pm (Europe/Berlin)\n  Current week (all models): 99.9% used • resets Dec 15, 9am (Europe/Berlin)\n",
+      "session_id": "00000000-0000-0000-0000-000000000000",
+      "total_cost_usd": 0
+    },
+    "expectResetsAt": {
+      "claude-plan/five_hour": "2026-12-13T19:30:00.000Z",
+      "claude-plan/seven_day": "2026-12-15T08:00:00.000Z"
+    }
+  },
+  "yearRollover": {
+    "_comment": "The prose has no year: Jan 2 seen on Dec 30 belongs to the next year.",
+    "now": "2026-12-30T12:00:00Z",
+    "stdout": {
+      "type": "result",
+      "subtype": "success",
+      "is_error": false,
+      "result": "Current session: 100% used · resets 6am (America/Los_Angeles)\nCurrent week (all models): 50% used · resets Jan 2, 7am (America/Los_Angeles)",
+      "session_id": "00000000-0000-0000-0000-000000000000",
+      "total_cost_usd": 0
+    },
+    "expectResetsAt": {
+      "claude-plan/five_hour": "2026-12-30T14:00:00.000Z",
+      "claude-plan/seven_day": "2027-01-02T15:00:00.000Z"
+    }
+  },
+  "unparseableReset": {
+    "_comment": "Reset prose or zone we cannot resolve: the meter keeps `resetsRaw` and has no `resetsAt`.",
+    "now": "2026-12-13T15:00:00Z",
+    "stdout": {
+      "type": "result",
+      "subtype": "success",
+      "is_error": false,
+      "result": "Current session: 40% used · resets soon\nCurrent week (all models): 10% used · resets Dec 20, 9am (Mars/Olympus_Mons)",
+      "session_id": "00000000-0000-0000-0000-000000000000",
+      "total_cost_usd": 0
+    }
+  },
+  "errorResult": {
+    "_comment": "The CLI itself reports an error: the probe fails with that (sanitized) message.",
+    "now": "2026-12-13T15:00:00Z",
+    "stdout": {
+      "type": "result",
+      "subtype": "success",
+      "is_error": true,
+      "result": "Not logged in · Please run /login",
+      "session_id": "00000000-0000-0000-0000-000000000000",
+      "total_cost_usd": 0
+    }
+  },
+  "unrecognized": {
+    "_comment": "Valid JSON, but the prose matches nothing we know: probe.ok=false, \"unrecognized /usage output\".",
+    "now": "2026-12-13T15:00:00Z",
+    "stdout": {
+      "type": "result",
+      "subtype": "success",
+      "is_error": false,
+      "result": "Usage details are not available for this account.",
+      "session_id": "00000000-0000-0000-0000-000000000000",
+      "total_cost_usd": 0
+    }
+  }
+}
