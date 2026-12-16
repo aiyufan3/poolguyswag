@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { UsageError, parseArgs } from '../src/args.mjs';
 import { installSkill, readSkill } from '../src/skill.mjs';
-import { BIN, fixture, runCli, spawnPrinting, tempDir } from './helpers.mjs';
+import { BIN, DAY, HOUR, at, fixture, runCli, spawnPrinting, tempDir } from './helpers.mjs';
 
 const ANSI = /\u001b\[/;
 const usageError = (pattern) => (error) => error instanceof UsageError && pattern.test(error.message);
@@ -64,7 +64,6 @@ test('main: --version, --help and usage errors (exit 2)', async () => {
     [['plan', '--demo'], /missing task/],
     [['plan', 'x', '--demo', '--type', 'poetry'], /--type must be one of: code, review, research, bulk, image/],
     [['plan', 'x', '--demo', '--pool', 'nope'], /unknown pool \(value not shown\)/],
-    [['plan', 'x', '--demo', '--pool', 'codex-reset-credits'], /reserve pool .* --allow-reserve/],
     [['skill', '--install', 'emacs'], /unknown install target \(use: claude, codex\)/],
   ];
   for (const [argv, expected] of cases) {
@@ -77,6 +76,35 @@ test('main: --version, --help and usage errors (exit 2)', async () => {
   const missing = await runCli(['budget', '--config', 'missing.json']);
   assert.equal(missing.code, 1);
   assert.match(missing.stderr, /config file not found/);
+});
+
+test('main: a configured reserve pool is refused without --allow-reserve (exit 2)', async (t) => {
+  const file = join(tempDir(t), 'poolguyswag.config.json');
+  const probes = { claude: false, codex: false, deepseek: false };
+  const pools = [{ id: 'emergency-credits', label: 'Emergency credits', kind: 'reserve', balance: 1, unit: 'resets' }];
+  writeFileSync(file, JSON.stringify({ probes, pools }));
+  const { code, stdout, stderr } = await runCli(['plan', 'x', '--config', file, '--pool', 'emergency-credits']);
+  assert.equal(code, 2);
+  assert.equal(stdout, '');
+  assert.match(stderr, /reserve pool .* --allow-reserve/);
+  assert.match(stderr, /Run "poolguyswag --help" for usage\./);
+});
+
+test('main: counted credits and reserve pools render as bare numbers', async (t) => {
+  const file = join(tempDir(t), 'poolguyswag.config.json');
+  const probes = { claude: false, codex: false, deepseek: false };
+  // runCli pins the clock to NOW, so the expiry is built at runtime from that instant (Date.now() would not give 13d).
+  const expiresAt = at(13 * DAY + HOUR);
+  const pools = [
+    { id: 'team-credits', label: 'Codex credits', kind: 'credits', balance: 120, unit: 'credits' },
+    { id: 'emergency-resets', label: 'Codex reset credits', kind: 'reserve', balance: 1, unit: 'resets', expiresAt },
+  ];
+  writeFileSync(file, JSON.stringify({ probes, pools }));
+  const { code, stdout } = await runCli(['budget', '--config', file]);
+  assert.equal(code, 0);
+  // A short non-currency unit becomes the METER tag, so LEFT is the bare count: no symbol, no unit suffix.
+  assert.match(stdout, /^Codex credits\s+credits\s+—\s+120\s+—\s+CALM$/m);
+  assert.match(stdout, /^Codex reset credits\s+resets\s+—\s+1\s+expires in 13d\s+EXPIRING$/m);
 });
 
 test('main: color only on a terminal, never with --no-color or NO_COLOR', async () => {
@@ -118,11 +146,13 @@ test('bin budget --demo: an 80-column table without ANSI, with live countdowns',
   const { status, stdout, stderr } = runBin(t, ['budget', '--demo']);
   assert.deepEqual([status, stderr], [0, '']);
   const lines = stdout.trimEnd().split('\n');
-  assert.match(lines[0], /^poolguyswag · 7 pools · checked \d\d:\d\d · demo data$/);
+  assert.match(lines[0], /^poolguyswag · 4 pools · checked \d\d:\d\d · demo data$/);
   assert.match(lines[2], /^POOL\s+METER\s+USED\s+LEFT\s+RESETS\/EXPIRES\s+STATUS$/);
   assert.match(stdout, /^Claude Max plan\s+5h\s+██████░░\s+74%\s+26%\s+in 1h 12m\s+TIGHT$/m);
-  assert.match(stdout, /^Codex credits\s+credits\s+—\s+120\s+—\s+CALM$/m, 'unknown values render as —');
-  assert.match(stdout, /^Codex reset credits\s+resets\s+—\s+1\s+expires in 13d\s+EXPIRING$/m);
+  assert.doesNotMatch(stdout, /^Codex credits\s/m, 'the Codex credits pool is gone');
+  assert.doesNotMatch(stdout, /^Codex reset credits\s/m, 'the Codex reset credits pool is gone');
+  assert.match(stdout, /^DeepSeek\s.*\s—\s.*150.*\s—\s+CALM$/m, 'unknown values render as —');
+  assert.match(stdout, /^Claude API credits\s.*80.*\sexpires in 13d\s+EXPIRING$/m);
   assert.equal(lines.at(-1), 'Burn first: Claude API credits — $80.00 left, expires in 13d');
   assert.doesNotMatch(stdout, ANSI);
   for (const line of lines) assert.ok([...line].length <= 80, `too wide: ${line}`);
@@ -130,15 +160,15 @@ test('bin budget --demo: an 80-column table without ANSI, with live countdowns',
 
 test('bin budget --demo --json / --acp / --acp --jsonrpc', (t) => {
   const json = JSON.parse(runBin(t, ['budget', '--demo', '--json']).stdout);
-  assert.deepEqual([json.version, json.demo, json.pools.length], ['0.1.1', true, 7]);
-  assert.deepEqual(json.pools.map((p) => p.status), ['TIGHT', 'WARM', 'CALM', 'CALM', 'EXPIRING', 'CALM', 'EXPIRING']);
+  assert.deepEqual([json.version, json.demo, json.pools.length], ['0.1.1', true, 4]);
+  assert.deepEqual(json.pools.map((p) => p.status), ['TIGHT', 'CALM', 'CALM', 'EXPIRING']);
 
   const acp = JSON.parse(runBin(t, ['budget', '--demo', '--acp']).stdout);
   assert.deepEqual(Object.keys(acp), ['pools', '_meta']);
-  assert.deepEqual(acp.pools.map((p) => p.poolId), ['claude-plan', 'claude-opus-weekly', 'codex', 'codex-credits', 'codex-reset-credits', 'deepseek', 'claude-api']);
+  assert.deepEqual(acp.pools.map((p) => p.poolId), ['claude-plan', 'codex', 'deepseek', 'claude-api']);
 
   const rpc = JSON.parse(runBin(t, ['budget', '--demo', '--acp', '--jsonrpc']).stdout);
-  assert.deepEqual([rpc.jsonrpc, rpc.method, rpc.params.pools.length], ['2.0', 'quota/status_update', 7]);
+  assert.deepEqual([rpc.jsonrpc, rpc.method, rpc.params.pools.length], ['2.0', 'quota/status_update', 4]);
 });
 
 test('bin plan / exec --demo: decision, reasons, and never an execution', (t) => {

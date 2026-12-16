@@ -29,7 +29,7 @@ credit pool in one ACP-shaped view and routes each task to the right pool.**
 
 </div>
 
-<p align="center"><img src="docs/assets/demo.gif" alt="Terminal demo: pgs budget --demo lists every pool with its usage and remaining balance, pgs plan --demo picks the pool for a task, and pgs budget --demo --acp shows one pool from the ACP Quotas and Limits output" width="900"></p>
+<p align="center"><img src="docs/assets/demo.gif" alt="Terminal demo on sample data: pgs budget --demo lists four pools (Claude Max plan, Codex Plus, DeepSeek and Claude API credits) with usage and time left, then pgs plan --demo --show-task picks the expiring Claude API credits first and prints the claude -p command to run" width="900"></p>
 
 ## The new job: routing agents across pools
 
@@ -73,16 +73,13 @@ node bin/poolguyswag.mjs budget --demo --no-color
 ```
 
 ```text
-poolguyswag · 7 pools · checked 06:49 · demo data
+poolguyswag · 4 pools · checked 18:29 · demo data
 
 POOL                 METER   USED           LEFT       RESETS/EXPIRES  STATUS
 Claude Max plan      5h      ██████░░  74%  26%        in 1h 12m       TIGHT
                      7d      ███░░░░░  41%  59%        in 3d 6h
-Opus weekly          7d      ██████░░  80%  20%        in 3d 6h        WARM
 Codex Plus           5h      █░░░░░░░  12%  88%        in 3h 40m       CALM
                      7d      ██░░░░░░  20%  80%        in 5d 2h
-Codex credits        credits —              120        —               CALM
-Codex reset credits  resets  —              1          expires in 13d  EXPIRING
 DeepSeek             balance —              CN¥150.00  —               CALM
 Claude API credits   balance ██░░░░░░  20%  $80.00     expires in 13d  EXPIRING
 
@@ -276,15 +273,10 @@ Fallbacks, in order
   1. Codex Plus (codex) · CALM: next on the code route — 5h window 12% used,
      resets in 3h40m · 7d window 20% used, resets in 5d2h
   2. DeepSeek (deepseek) · CALM: next on the code route — CN¥150.00 left
-  3. Codex credits (codex-credits) · CALM: not on the code route, but can run
-     code tasks — 120 credits left
 
 Skipped
   - Claude Max plan (claude-plan): blocked: 5h window 74% used (>=70%) — heavy
     task moved (resets in 1h12m)
-  - Opus weekly (claude-opus-weekly): informational only — not a routing target
-  - Codex reset credits (codex-reset-credits): reserve (emergency reset credits)
-    — never used unless --allow-reserve
 ```
 
 </details>
@@ -341,15 +333,10 @@ Fallbacks, in order
   1. Codex Plus (codex) · CALM: next on the code route — 5h window 12% used,
      resets in 3h40m · 7d window 20% used, resets in 5d2h
   2. DeepSeek (deepseek) · CALM: next on the code route — CN¥150.00 left
-  3. Codex credits (codex-credits) · CALM: not on the code route, but can run
-     code tasks — 120 credits left
 
 Skipped
   - Claude Max plan (claude-plan): blocked: 5h window 74% used (>=70%) — heavy
     task moved (resets in 1h12m)
-  - Opus weekly (claude-opus-weekly): informational only — not a routing target
-  - Codex reset credits (codex-reset-credits): reserve (emergency reset credits)
-    — never used unless --allow-reserve
 
 warning: --yes would refuse to run — ANTHROPIC_API_KEY is not set, so claude would bill your subscription instead of Claude API credits — export the key, or choose another pool with --pool
 dry run: nothing executed (pass --yes to run)
@@ -480,7 +467,7 @@ Be aware of what this is and is not:
           "label": "5-hour limit",
           "usedPercent": 74,
           "window": "PT5H",
-          "resetsAt": "2026-12-13T13:01:37.690Z",
+          "resetsAt": "2026-12-16T00:42:02.441Z",
           "status": "ok"
         },
         {
@@ -488,7 +475,7 @@ Be aware of what this is and is not:
           "label": "Weekly limit",
           "usedPercent": 41,
           "window": "P7D",
-          "resetsAt": "2026-12-16T17:49:37.690Z",
+          "resetsAt": "2026-12-19T05:30:02.441Z",
           "status": "ok"
         }
       ],
@@ -498,32 +485,7 @@ Be aware of what this is and is not:
           "provider": "claude",
           "kind": "subscription",
           "source": "demo",
-          "checkedAt": "2026-12-13T11:49:07.690Z"
-        }
-      }
-    },
-    {
-      "poolId": "claude-opus-weekly",
-      "label": "Opus weekly",
-      "url": "https://claude.ai/settings/usage",
-      "state": "available",
-      "meters": [
-        {
-          "meterId": "seven_day",
-          "label": "Weekly limit",
-          "usedPercent": 80,
-          "window": "P7D",
-          "resetsAt": "2026-12-16T17:49:37.690Z",
-          "status": "ok"
-        }
-      ],
-      "_meta": {
-        "poolguyswag": {
-          "badge": "WARM",
-          "provider": "claude",
-          "kind": "subscription",
-          "source": "demo",
-          "checkedAt": "2026-12-13T11:49:07.690Z"
+          "checkedAt": "2026-12-15T23:29:32.441Z"
         }
       }
     },
@@ -538,7 +500,7 @@ Be aware of what this is and is not:
           "label": "5-hour limit",
           "usedPercent": 12,
           "window": "PT5H",
-          "resetsAt": "2026-12-13T15:29:37.000Z",
+          "resetsAt": "2026-12-16T03:10:02.000Z",
           "status": "ok"
         },
         {
@@ -546,7 +508,7 @@ Be aware of what this is and is not:
           "label": "Weekly limit",
           "usedPercent": 20,
           "window": "P7D",
-          "resetsAt": "2026-12-18T13:49:37.000Z",
+          "resetsAt": "2026-12-21T01:30:02.000Z",
           "status": "ok"
         }
       ],
@@ -556,58 +518,7 @@ Be aware of what this is and is not:
           "provider": "codex",
           "kind": "subscription",
           "source": "demo",
-          "checkedAt": "2026-12-13T11:49:07.690Z"
-        }
-      }
-    },
-    {
-      "poolId": "codex-credits",
-      "label": "Codex credits",
-      "url": "https://chatgpt.com/settings/usage",
-      "state": "available",
-      "meters": [
-        {
-          "meterId": "balance",
-          "label": "Balance",
-          "remaining": 120,
-          "unit": "credits",
-          "status": "ok"
-        }
-      ],
-      "_meta": {
-        "poolguyswag": {
-          "badge": "CALM",
-          "provider": "codex",
-          "kind": "credits",
-          "source": "demo",
-          "checkedAt": "2026-12-13T11:49:07.690Z"
-        }
-      }
-    },
-    {
-      "poolId": "codex-reset-credits",
-      "label": "Codex reset credits",
-      "description": "Rate limit reset",
-      "url": "https://chatgpt.com/settings/usage",
-      "state": "available",
-      "meters": [
-        {
-          "meterId": "balance",
-          "label": "Resets available",
-          "remaining": 1,
-          "unit": "resets",
-          "status": "ok"
-        }
-      ],
-      "_meta": {
-        "poolguyswag": {
-          "badge": "EXPIRING",
-          "provider": "codex",
-          "kind": "reserve",
-          "source": "demo",
-          "checkedAt": "2026-12-13T11:49:07.690Z",
-          "expiresAt": "2026-12-26T11:49:37.000Z",
-          "reserve": true
+          "checkedAt": "2026-12-15T23:29:32.441Z"
         }
       }
     },
@@ -631,7 +542,7 @@ Be aware of what this is and is not:
           "provider": "deepseek",
           "kind": "payg",
           "source": "demo",
-          "checkedAt": "2026-12-13T11:49:07.690Z"
+          "checkedAt": "2026-12-15T23:29:32.441Z"
         }
       }
     },
@@ -657,8 +568,8 @@ Be aware of what this is and is not:
           "provider": "claude",
           "kind": "credits",
           "source": "demo",
-          "checkedAt": "2026-12-13T11:49:07.690Z",
-          "expiresAt": "2026-12-26T11:49:37.690Z"
+          "checkedAt": "2026-12-15T23:29:32.441Z",
+          "expiresAt": "2026-12-28T23:30:02.441Z"
         }
       }
     }
@@ -668,7 +579,7 @@ Be aware of what this is and is not:
       "version": "0.1.1",
       "spec": "ACP RFD Quotas and Limits (Draft, unstable)",
       "specUrl": "https://agentclientprotocol.com/rfds/quotas-and-limits",
-      "generatedAt": "2026-12-13T11:49:07.690Z"
+      "generatedAt": "2026-12-15T23:29:32.441Z"
     }
   }
 }

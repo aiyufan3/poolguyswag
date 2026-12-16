@@ -162,6 +162,6 @@ test('collectPools: probes can be switched off; --demo probes nothing at all', a
   assert.deepEqual((await collectPools({ config: off, deps: everythingThrows })).map((p) => p.id), ['claude-api']);
 
   const demo = await collectPools({ demo: true, deps: { ...everythingThrows, env: { DEEPSEEK_API_KEY: fakeKey() } } });
-  assert.deepEqual(demo.map((p) => p.id), ['claude-plan', 'claude-opus-weekly', 'codex', 'codex-credits', 'codex-reset-credits', 'deepseek', 'claude-api']);
+  assert.deepEqual(demo.map((p) => p.id), ['claude-plan', 'codex', 'deepseek', 'claude-api']);
   assert.ok(demo.every((p) => p.source === 'demo'));
 });
